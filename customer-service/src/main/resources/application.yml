@@ -1,0 +1,44 @@
+server:
+  port: ${CUSTOMER_SERVICE_PORT:8081}
+
+spring:
+  application:
+    name: customer-service
+  # Defaults match the customer-db container in docker-compose.yml (local development only).
+  datasource:
+    url: jdbc:postgresql://${CUSTOMER_DB_HOST:localhost}:${CUSTOMER_DB_PORT:5433}/${CUSTOMER_DB_NAME:customer_db}
+    username: ${CUSTOMER_DB_USER:customer_user}
+    password: ${CUSTOMER_DB_PASSWORD:customer_password}
+    hikari:
+      # Fail fast so the health endpoint answers promptly when the database is down.
+      connection-timeout: 3000
+      data-source-properties:
+        # Keeps column values, such as a duplicate email, out of exception messages and logs.
+        logServerErrorDetail: false
+  jpa:
+    open-in-view: false
+    hibernate:
+      # Flyway owns the schema. Hibernate only checks at startup that the entities match it.
+      ddl-auto: validate
+  data:
+    redis:
+      host: ${CUSTOMER_REDIS_HOST:localhost}
+      port: ${CUSTOMER_REDIS_PORT:6380}
+      # Short, because requests are let through without rate limiting when Redis does not answer.
+      connect-timeout: 500ms
+      timeout: 500ms
+
+logging:
+  pattern:
+    correlation: "[%X{requestId:-}] "
+  level:
+    # Duplicates are expected and become a 409. GlobalExceptionHandler logs any other database error.
+    org.hibernate.orm.jdbc.error: "off"
+
+customer:
+  # ISO 3166-1 alpha-2 codes. Any other nationality is rejected with 422 UNSUPPORTED_NATIONALITY.
+  supported-nationalities: ${CUSTOMER_SUPPORTED_NATIONALITIES:AE,IN}
+  # Applies to POST /api/v1/customers, per client IP address.
+  rate-limit:
+    requests: ${CUSTOMER_RATE_LIMIT_REQUESTS:20}
+    window: ${CUSTOMER_RATE_LIMIT_WINDOW:1m}

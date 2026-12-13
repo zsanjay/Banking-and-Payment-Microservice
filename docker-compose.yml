@@ -1,0 +1,34 @@
+name: banking
+
+# Database per service: each service owns its own PostgreSQL container, volume and credentials.
+services:
+  customer-db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: ${CUSTOMER_DB_NAME:-customer_db}
+      POSTGRES_USER: ${CUSTOMER_DB_USER:-customer_user}
+      POSTGRES_PASSWORD: ${CUSTOMER_DB_PASSWORD:-customer_password}
+    ports:
+      - "127.0.0.1:${CUSTOMER_DB_PORT:-5433}:5432"
+    volumes:
+      - customer-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # Rate limit counters shared by all customer-service instances. Short-lived data, so nothing is persisted.
+  customer-redis:
+    image: redis:8-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    ports:
+      - "127.0.0.1:${CUSTOMER_REDIS_PORT:-6380}:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  customer-db-data:
