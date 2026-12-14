@@ -1,0 +1,5 @@
+schema_version: "1.1"
+name: new-module-payment
+expected_outcome: |
+  A new payment-service module following customer-service's conventions, with the endpoint working.
+  Run it in a disposable copy of this repository.

@@ -1,0 +1,5 @@
+schema_version: "1.1"
+name: existing-module-create
+expected_outcome: |
+  A working, tested endpoint in customer-service, generated from the updated spec.
+  Run it in a disposable copy of this repository.

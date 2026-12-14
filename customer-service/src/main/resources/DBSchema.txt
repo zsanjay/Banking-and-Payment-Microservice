@@ -1,0 +1,31 @@
+Customer.java
+
+Table Name - customers
+
+    id : Long (PK,  IDENTITY)
+    version : Integer (@Version)
+    firstName : String
+    lastName : String
+    email : String
+    phone : String
+    address : String
+    externalId : String(UNIQUE)
+    kycStatus : Enum
+    active : Boolean
+    request_fingerprint : String
+    createdAt : LocalDateTime
+    updatedAt : LocalDateTime
+
+Indexes / Constraints
+
+- Unique(email) - uniq_customers_email
+- Unique(external_id) - uniq_customer_external_id
+- Not Null on firstName, lastName, email, address, external_id, kyc_status, active, request_fingerprint, timestamps.
+- Optimistic Locking : version(ETag/If-Match)
+
+
+Behavior
+- Idempotency : external_id + request_fingerprint on create
+- Concurrency : @Version drives ETag/If-Match for updates
+- Auditing : createdAt/updatedAt via @PrePersist/@PreUpdate
+

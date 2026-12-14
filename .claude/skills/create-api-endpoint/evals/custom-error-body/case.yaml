@@ -1,0 +1,5 @@
+schema_version: "1.1"
+name: custom-error-body
+expected_outcome: |
+  The supplied error body is kept exactly, and the missing 404 is added and reported.
+  Run it in a disposable copy of this repository.
