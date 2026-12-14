@@ -20,6 +20,14 @@ spring:
     hibernate:
       # Flyway owns the schema. Hibernate only checks at startup that the entities match it.
       ddl-auto: validate
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          # The identity provider's issuer URL. There is no default, so the service cannot start without one.
+          issuer-uri: ${CUSTOMER_JWT_ISSUER_URI}
+          # When set, tokens must be intended for one of these audiences. Recommended outside local development.
+          audiences: ${CUSTOMER_JWT_AUDIENCES:}
   data:
     redis:
       host: ${CUSTOMER_REDIS_HOST:localhost}
@@ -36,9 +44,12 @@ logging:
     org.hibernate.orm.jdbc.error: "off"
 
 customer:
-  # ISO 3166-1 alpha-2 codes. Any other nationality is rejected with 422 UNSUPPORTED_NATIONALITY.
-  supported-nationalities: ${CUSTOMER_SUPPORTED_NATIONALITIES:AE,IN}
   # Applies to POST /api/v1/customers, per client IP address.
   rate-limit:
     requests: ${CUSTOMER_RATE_LIMIT_REQUESTS:20}
     window: ${CUSTOMER_RATE_LIMIT_WINDOW:1m}
+  # The system told about each KYC status change. If it fails or is too slow, the change is refused with a 502.
+  kyc-notification:
+    url: ${CUSTOMER_KYC_NOTIFICATION_URL:http://localhost:8082/api/v1/kyc-status-changes}
+    connect-timeout: 1s
+    read-timeout: 2s

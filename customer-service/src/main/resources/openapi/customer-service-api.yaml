@@ -2,7 +2,7 @@ openapi: 3.0.3
 info:
   title: Customer Service API
   description: Contract for the Customer Service. Controller interfaces and models are generated from this file.
-  version: 1.1.0
+  version: 2.0.0
 servers:
   - url: http://localhost:8081
     description: Local
@@ -10,7 +10,7 @@ tags:
   - name: Health
     description: Service health
   - name: Customer
-    description: Customer registration
+    description: Customer registration, lookup and update
 paths:
   /api/v1/health:
     get:
@@ -39,10 +39,12 @@ paths:
       summary: Register a new customer
       description: >-
         Email (ignoring case) and externalId must each be unique. New customers start with kycStatus PENDING.
-        Send an Idempotency-Key to make retries safe.
+        Repeating a request with the same externalId and the same content returns the existing customer, so retries are
+        safe. Requires the customers:write scope.
+      security:
+        - bearerAuth: []
       parameters:
         - $ref: '#/components/parameters/RequestId'
-        - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
         required: true
         content:
@@ -66,16 +68,277 @@ paths:
                 $ref: '#/components/schemas/CustomerResponse'
         '400':
           $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '409':
           $ref: '#/components/responses/Conflict'
-        '422':
-          $ref: '#/components/responses/BusinessRuleViolation'
         '429':
           $ref: '#/components/responses/TooManyRequests'
         '500':
           $ref: '#/components/responses/InternalServerError'
+  /api/v1/customers/{externalId}:
+    get:
+      tags:
+        - Customer
+      operationId: getCustomer
+      summary: Get a customer by externalId
+      description: Requires the customers:read scope.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ExternalId'
+        - $ref: '#/components/parameters/RequestId'
+        - $ref: '#/components/parameters/IfNoneMatch'
+      responses:
+        '200':
+          description: The customer
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CustomerDetailsResponse'
+        '304':
+          description: The response is unchanged since the ETag sent in If-None-Match. There is no body.
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+    patch:
+      tags:
+        - Customer
+      operationId: updateCustomer
+      summary: Update some of a customer's fields
+      description: >-
+        Requires the customers:write scope. Fields that are absent or null stay unchanged, and at least one is needed.
+        The address is replaced as a whole. Fields that are not listed, such as externalId and kycStatus, cannot be
+        updated and are ignored.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ExternalId'
+        - $ref: '#/components/parameters/IfMatch'
+        - $ref: '#/components/parameters/RequestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateCustomerRequest'
+      responses:
+        '200':
+          description: The updated customer
+          headers:
+            ETag:
+              $ref: '#/components/headers/VersionETag'
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CustomerDetailsResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/UpdateConflict'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/v1/customers/{externalId}/kyc-status:
+    patch:
+      tags:
+        - Customer
+      operationId: changeKycStatus
+      summary: Change a customer's KYC status
+      description: >-
+        Requires the customers:write scope. Allowed changes are PENDING to VERIFIED or REJECTED, and VERIFIED or
+        REJECTED back to PENDING. Another system is notified before the change is saved. The reason and the caller are
+        kept in an audit trail.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ExternalId'
+        - $ref: '#/components/parameters/IfMatch'
+        - $ref: '#/components/parameters/RequestId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChangeKycStatusRequest'
+      responses:
+        '204':
+          description: The status was changed
+          headers:
+            ETag:
+              $ref: '#/components/headers/VersionETag'
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+        '400':
+          $ref: '#/components/responses/InvalidTransition'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/VersionConflict'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+        '502':
+          $ref: '#/components/responses/UpstreamFailure'
+  /api/v1/customers/{externalId}/exists:
+    get:
+      tags:
+        - Customer
+      operationId: customerExistsByExternalId
+      summary: Check whether a customer with this externalId exists
+      description: >-
+        Requires the customers:read scope. An unknown customer is a 200 with exists false, not a 404.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ExternalId'
+        - $ref: '#/components/parameters/RequestId'
+        - $ref: '#/components/parameters/IfNoneMatch'
+      responses:
+        '200':
+          description: Whether the customer exists
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CustomerExistsResponse'
+        '304':
+          description: The response is unchanged since the ETag sent in If-None-Match. There is no body.
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /api/v1/customers/exists:
+    get:
+      tags:
+        - Customer
+      operationId: customerExistsByEmail
+      summary: Check whether a customer with this email exists
+      description: >-
+        Requires the customers:read scope. An unknown customer is a 200 with exists false, not a 404. The email is matched ignoring case.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/Email'
+        - $ref: '#/components/parameters/RequestId'
+        - $ref: '#/components/parameters/IfNoneMatch'
+      responses:
+        '200':
+          description: Whether the customer exists
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CustomerExistsResponse'
+        '304':
+          description: The response is unchanged since the ETag sent in If-None-Match. There is no body.
+          headers:
+            ETag:
+              $ref: '#/components/headers/ETag'
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
 components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
   parameters:
+    ExternalId:
+      name: externalId
+      in: path
+      required: true
+      description: The caller's own unique reference for the customer
+      schema:
+        type: string
+        maxLength: 64
+        pattern: '^[A-Za-z0-9][A-Za-z0-9._-]*$'
+      example: CRM-10001
+    Email:
+      name: email
+      in: query
+      required: true
+      description: URL-encoded, so a plus sign is sent as %2B
+      schema:
+        type: string
+        format: email
+        minLength: 3
+        maxLength: 254
+      example: asha.rao@example.com
+    IfMatch:
+      name: If-Match
+      in: header
+      required: true
+      description: >-
+        The customer's current version in quotes, such as "1". Take it from the version field, or from the ETag of the
+        previous update. The ETag of a GET is a hash and is not accepted.
+      schema:
+        type: string
+        maxLength: 20
+        pattern: '^"[0-9]{1,18}"$'
+      example: '"1"'
+    IfNoneMatch:
+      name: If-None-Match
+      in: header
+      required: false
+      description: The ETag of a copy the caller already has. Returns 304 if it is still current.
+      schema:
+        type: string
+        maxLength: 256
     RequestId:
       name: X-Request-Id
       in: header
@@ -84,17 +347,21 @@ components:
       schema:
         type: string
         format: uuid
-    IdempotencyKey:
-      name: Idempotency-Key
-      in: header
-      required: false
-      description: Unique per logical request. Repeating a request with the same key returns the original response.
+  headers:
+    ETag:
+      description: Opaque hash of the response body, for use in If-None-Match. It is not the customer's version.
       schema:
         type: string
-        minLength: 8
-        maxLength: 64
-        pattern: '^[A-Za-z0-9._-]+$'
-  headers:
+        example: '"0d41d8cd98f00b204e9800998ecf8427e"'
+    VersionETag:
+      description: The customer's new version in quotes, for use as If-Match in the next update
+      schema:
+        type: string
+        example: '"2"'
+    WwwAuthenticate:
+      description: Why the token was not accepted (RFC 6750)
+      schema:
+        type: string
     RequestId:
       description: The X-Request-Id of the request, or a generated one if it was absent or not a UUID
       schema:
@@ -110,8 +377,30 @@ components:
         application/problem+json:
           schema:
             $ref: '#/components/schemas/Problem'
-    Conflict:
-      description: The email (EMAIL_ALREADY_EXISTS) or externalId (EXTERNAL_ID_ALREADY_EXISTS) is taken, or the idempotency key was used with a different request (IDEMPOTENCY_KEY_REUSED)
+    Unauthorized:
+      description: The bearer token is missing, expired or invalid (UNAUTHORIZED)
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+        WWW-Authenticate:
+          $ref: '#/components/headers/WwwAuthenticate'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Forbidden:
+      description: The token does not carry the required scope (FORBIDDEN)
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+        WWW-Authenticate:
+          $ref: '#/components/headers/WwwAuthenticate'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    NotFound:
+      description: No customer has this externalId (CUSTOMER_NOT_FOUND)
       headers:
         X-Request-Id:
           $ref: '#/components/headers/RequestId'
@@ -119,8 +408,44 @@ components:
         application/problem+json:
           schema:
             $ref: '#/components/schemas/Problem'
-    BusinessRuleViolation:
-      description: The request is valid but breaks a business rule, such as an unsupported nationality (UNSUPPORTED_NATIONALITY)
+    Conflict:
+      description: The email is taken (EMAIL_ALREADY_EXISTS), or the externalId is taken by a customer created with different content (EXTERNAL_ID_ALREADY_EXISTS)
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    UpdateConflict:
+      description: The customer no longer has the version in If-Match (VERSION_MISMATCH), or the email is taken (EMAIL_ALREADY_EXISTS)
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    VersionConflict:
+      description: The customer no longer has the version in If-Match (VERSION_MISMATCH)
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    InvalidTransition:
+      description: The current status cannot change to the requested one (INVALID_TRANSITION), or the request is malformed or fails validation
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    UpstreamFailure:
+      description: The system that must be notified failed or did not answer in time (UPSTREAM_FAILURE). The status was not changed.
       headers:
         X-Request-Id:
           $ref: '#/components/headers/RequestId'
@@ -183,7 +508,6 @@ components:
         - email
         - externalId
         - phone
-        - nationality
         - address
       properties:
         firstName:
@@ -216,14 +540,52 @@ components:
           maxLength: 16
           pattern: '^\+[1-9][0-9]{6,14}$'
           example: '+971501234567'
-        nationality:
-          type: string
-          description: ISO 3166-1 alpha-2 code. Must be one the bank supports, otherwise 422.
-          maxLength: 2
-          pattern: '^[A-Z]{2}$'
-          example: AE
         address:
           $ref: '#/components/schemas/Address'
+    UpdateCustomerRequest:
+      type: object
+      minProperties: 1
+      properties:
+        firstName:
+          type: string
+          minLength: 1
+          maxLength: 100
+          pattern: '^[^\x00-\x1F]*[^\s\x00-\x1F][^\x00-\x1F]*$'
+          example: Asha
+        lastName:
+          type: string
+          minLength: 1
+          maxLength: 100
+          pattern: '^[^\x00-\x1F]*[^\s\x00-\x1F][^\x00-\x1F]*$'
+          example: Rao
+        email:
+          type: string
+          format: email
+          minLength: 3
+          maxLength: 254
+          example: asha.rao@example.com
+        phone:
+          type: string
+          description: E.164 format
+          maxLength: 16
+          pattern: '^\+[1-9][0-9]{6,14}$'
+          example: '+971501234567'
+        address:
+          $ref: '#/components/schemas/Address'
+    ChangeKycStatusRequest:
+      type: object
+      required:
+        - kycStatus
+        - reason
+      properties:
+        kycStatus:
+          $ref: '#/components/schemas/KycStatus'
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 500
+          pattern: '^[^\x00-\x1F]*[^\s\x00-\x1F][^\x00-\x1F]*$'
+          example: ID matched
     Address:
       type: object
       required:
@@ -293,6 +655,44 @@ components:
         createdAt:
           type: string
           format: date-time
+    CustomerExistsResponse:
+      type: object
+      required:
+        - exists
+      properties:
+        exists:
+          type: boolean
+          example: true
+    CustomerDetailsResponse:
+      type: object
+      required:
+        - externalId
+        - firstName
+        - lastName
+        - email
+        - kycStatus
+        - version
+      properties:
+        externalId:
+          type: string
+          example: CRM-10001
+        firstName:
+          type: string
+          example: Asha
+        lastName:
+          type: string
+          example: Rao
+        email:
+          type: string
+          format: email
+          example: asha.rao@example.com
+        kycStatus:
+          $ref: '#/components/schemas/KycStatus'
+        version:
+          type: integer
+          format: int64
+          description: Increases with every change to the customer
+          example: 1
     Problem:
       type: object
       description: RFC 9457 problem details

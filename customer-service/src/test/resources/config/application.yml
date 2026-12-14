@@ -1,0 +1,7 @@
+# Added to the main application.yml. Never contacted: tests replace the JwtDecoder or do not send tokens.
+spring:
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: http://issuer.invalid

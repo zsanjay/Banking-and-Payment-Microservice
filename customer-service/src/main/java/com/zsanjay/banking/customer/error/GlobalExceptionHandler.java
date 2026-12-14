@@ -11,6 +11,9 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.authentication.AuthenticationServiceException;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -30,9 +33,31 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         return problem(HttpStatus.CONFLICT, e.getCode(), e.getMessage());
     }
 
-    @ExceptionHandler(BusinessRuleException.class)
-    ProblemDetail handleBusinessRule(BusinessRuleException e) {
-        return problem(HttpStatus.UNPROCESSABLE_CONTENT, e.getCode(), e.getMessage());
+    @ExceptionHandler(InvalidRequestException.class)
+    ProblemDetail handleInvalidRequest(InvalidRequestException e) {
+        return problem(HttpStatus.BAD_REQUEST, e.getCode(), e.getMessage());
+    }
+
+    @ExceptionHandler(NotFoundException.class)
+    ProblemDetail handleNotFound(NotFoundException e) {
+        return problem(HttpStatus.NOT_FOUND, e.getCode(), e.getMessage());
+    }
+
+    /** Security exceptions are passed here by SecurityConfiguration. */
+    @ExceptionHandler(AuthenticationException.class)
+    ProblemDetail handleUnauthorized(AuthenticationException e) {
+        return problem(HttpStatus.UNAUTHORIZED, "UNAUTHORIZED", "A valid bearer token is required");
+    }
+
+    @ExceptionHandler(AccessDeniedException.class)
+    ProblemDetail handleForbidden(AccessDeniedException e) {
+        return problem(HttpStatus.FORBIDDEN, "FORBIDDEN", "The token does not allow this operation");
+    }
+
+    @ExceptionHandler(UpstreamException.class)
+    ProblemDetail handleUpstream(UpstreamException e) {
+        log.warn("Upstream call failed: {}", e.getCause().getMessage());
+        return problem(HttpStatus.BAD_GATEWAY, e.getCode(), e.getMessage());
     }
 
     @ExceptionHandler(RateLimitExceededException.class)
@@ -51,7 +76,8 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         return problem;
     }
 
-    @ExceptionHandler(Exception.class)
+    /** AuthenticationServiceException means that the token could not be checked, not that it is invalid. */
+    @ExceptionHandler({Exception.class, AuthenticationServiceException.class})
     ProblemDetail handleUnexpected(Exception e) {
         log.error("Unhandled exception", e);
         return problem(HttpStatus.INTERNAL_SERVER_ERROR, "INTERNAL_ERROR", "An unexpected error occurred");
@@ -91,7 +117,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         return super.createResponseEntity(body, headers, status, request);
     }
 
-    /** "createCustomer.idempotencyKey" becomes "idempotencyKey", so Java method names stay internal. */
+    /** "updateCustomer.ifMatch" becomes "ifMatch", so Java method names stay internal. */
     private static String parameterName(ConstraintViolation<?> violation) {
         String path = violation.getPropertyPath().toString();
         return path.substring(path.indexOf('.') + 1);

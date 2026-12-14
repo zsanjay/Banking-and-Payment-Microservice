@@ -1,6 +1,7 @@
 ---
 name: create-api-endpoint
 description: Create a production-grade REST API endpoint in this Spring Boot multi-module banking project, API first - the OpenAPI spec is written first, then the controller, service, persistence, error handling and tests. Use this whenever the user wants to add, create, build or expose an endpoint, API, route, operation or controller, or supplies a contract (path, HTTP method, request headers, request body, response body, status codes, 400/409/500 errors), even if they never mention OpenAPI or say "skill". Also use it when the endpoint belongs in a submodule/microservice or controller that does not exist yet, since it covers creating those.
+model: sonnet
 ---
 
 # Create an API endpoint (API first)
@@ -30,6 +31,9 @@ the report. The exception is a response the endpoint cannot avoid, such as 404 f
 spec, because an undocumented response is worse, and say you added it.
 
 ## Workflow
+
+Do not re-read this skill's reference or asset files if their content is already in the conversation. Service code
+can change between requests, so still check its current state.
 
 ### 1. Look at what exists
 
